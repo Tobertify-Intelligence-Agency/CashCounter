@@ -5,7 +5,7 @@ name: Play Closed Testing Release
 # The closed track must already exist in Play Console and have a tester list,
 # otherwise the upload is rejected.
 #
-# Trigger: push a version tag (e.g. v1.0.6) or run manually (Actions -> Run workflow).
+# Release merged PRs to main. Manual runs from main are available for recovery.
 #
 # Required repository secrets (Settings -> Secrets and variables -> Actions):
 #   ANDROID_KEYSTORE_BASE64     base64 of cashcount.keystore
@@ -14,37 +14,63 @@ name: Play Closed Testing Release
 #   PLAY_SERVICE_ACCOUNT_JSON   full JSON of a Google Cloud service account that
 #                               has "Release to testing tracks" access in Play Console
 #
-# Prerequisites (one-time, see setup notes provided separately):
-#   - App com.tobertify.cashcounter already exists on Play (it does: v1.0.5).
+# Prerequisites:
+#   - App com.tobertify.cashcounter already exists on Play.
 #   - Google Play Android Developer API enabled; service account linked & granted.
 
 on:
-  push:
-    tags:
-      - 'v*'
+  pull_request_target:
+    branches: [main]
+    types: [closed]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# Keep consecutive merges queued while a previous Play edit is being committed.
+concurrency:
+  group: cashcounter-play-alpha
+  queue: max
+
 jobs:
-  release-internal:
+  release-closed:
+    if: >-
+      (github.event_name == 'pull_request_target' && github.event.pull_request.merged == true) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
+    timeout-minutes: 60
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Check out trusted base
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Only build commits already on main. Never run a PR head with release secrets.
+      - name: Select the exact merged commit
+        if: github.event_name == 'pull_request_target'
+        env:
+          MERGED_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$MERGED_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$MERGED_SHA" origin/main
+          git checkout --detach "$MERGED_SHA"
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up .NET 10
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           dotnet-version: '10.0.x'
+
+      - name: Run shared tests
+        run: dotnet test CashCount.Shared.Tests/CashCount.Shared.Tests.csproj -c Release
 
       - name: Install MAUI Android workload
         run: dotnet workload install maui-android
@@ -73,16 +99,25 @@ jobs:
       - name: Decode signing keystore
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        run: echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "${GITHUB_WORKSPACE}/cashcount.keystore"
+        run: |
+          umask 077
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/cashcount.keystore"
 
-      - name: Compute versionCode
+      - name: Compute Play version
         id: version
         run: |
-          # Play requires a strictly increasing versionCode. The last published
-          # build was 6; add headroom so CI never collides with manual uploads.
-          VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
-          echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
-          echo "Using versionCode=$VERSION_CODE"
+          set -euo pipefail
+          # Keep the existing workflow's 1000 offset and reserve two digits for retries.
+          (( GITHUB_RUN_ATTEMPT >= 1 && GITHUB_RUN_ATTEMPT <= 99 ))
+          code=$((1000 + 100 * GITHUB_RUN_NUMBER + GITHUB_RUN_ATTEMPT))
+          (( code <= 2100000000 ))
+          base=$(dotnet msbuild CashCount.Maui/CashCount.Maui.csproj -p:AndroidOnly=true \
+            -p:TargetFramework=net10.0-android -p:Configuration=Release -getProperty:ApplicationDisplayVersion)
+          [[ "$base" =~ ^[0-9]+(\.[0-9]+)*$ ]]
+          name="$base-test.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "Building $name (versionCode $code)"
 
       - name: Publish signed AAB (Release, API 36)
         env:
@@ -94,11 +129,9 @@ jobs:
             -p:AndroidOnly=true \
             -p:AndroidPackageFormat=aab \
             -p:ApplicationVersion=${{ steps.version.outputs.code }} \
+            -p:ApplicationDisplayVersion=${{ steps.version.outputs.name }} \
             -p:AndroidKeyStore=true \
-            -p:AndroidSigningKeyStore="${GITHUB_WORKSPACE}/cashcount.keystore" \
-            -p:AndroidSigningKeyAlias=cashcount \
-            -p:AndroidSigningKeyPass="$CASHCOUNT_KEYSTORE_PASS" \
-            -p:AndroidSigningStorePass="$CASHCOUNT_KEYSTORE_PASS"
+            -p:AndroidSigningKeyStore="$RUNNER_TEMP/cashcount.keystore"
 
       - name: Locate signed AAB
         id: aab
@@ -117,11 +150,12 @@ jobs:
           echo "Selected signed AAB: $found"
 
       - name: Upload to Play Closed testing (alpha)
-        uses: r0adkll/upload-google-play@v1
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.tobertify.cashcounter
           releaseFiles: ${{ steps.aab.outputs.path }}
+          releaseName: ${{ steps.version.outputs.name }}
           # "alpha" is the API name of the default Closed testing track.
           # For a custom-named closed track, put its exact name here.
           tracks: alpha

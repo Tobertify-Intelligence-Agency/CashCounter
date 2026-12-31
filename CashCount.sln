@@ -9,6 +9,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CashCount.Web", "CashCount.
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CashCount.Maui", "CashCount.Maui\CashCount.Maui.csproj", "{262F238A-CB9D-438A-8483-272A058BB473}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CashCount.Shared.Tests", "CashCount.Shared.Tests\CashCount.Shared.Tests.csproj", "{06CA4017-FE01-495F-87B1-A96F00F20DA7}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -55,6 +57,18 @@ Global
 		{262F238A-CB9D-438A-8483-272A058BB473}.Release|x64.Build.0 = Release|Any CPU
 		{262F238A-CB9D-438A-8483-272A058BB473}.Release|x86.ActiveCfg = Release|Any CPU
 		{262F238A-CB9D-438A-8483-272A058BB473}.Release|x86.Build.0 = Release|Any CPU
+		{06CA4017-FE01-495F-87B1-A96F00F20DA7}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{06CA4017-FE01-495F-87B1-A96F00F20DA7}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{06CA4017-FE01-495F-87B1-A96F00F20DA7}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{06CA4017-FE01-495F-87B1-A96F00F20DA7}.Debug|x64.Build.0 = Debug|Any CPU
+		{06CA4017-FE01-495F-87B1-A96F00F20DA7}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{06CA4017-FE01-495F-87B1-A96F00F20DA7}.Debug|x86.Build.0 = Debug|Any CPU
+		{06CA4017-FE01-495F-87B1-A96F00F20DA7}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{06CA4017-FE01-495F-87B1-A96F00F20DA7}.Release|Any CPU.Build.0 = Release|Any CPU
+		{06CA4017-FE01-495F-87B1-A96F00F20DA7}.Release|x64.ActiveCfg = Release|Any CPU
+		{06CA4017-FE01-495F-87B1-A96F00F20DA7}.Release|x64.Build.0 = Release|Any CPU
+		{06CA4017-FE01-495F-87B1-A96F00F20DA7}.Release|x86.ActiveCfg = Release|Any CPU
+		{06CA4017-FE01-495F-87B1-A96F00F20DA7}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
